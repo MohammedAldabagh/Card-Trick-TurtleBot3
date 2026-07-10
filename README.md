@@ -1,25 +1,48 @@
-# TurtleBot3 Card Orientation Detection ("Magic Trick")
+<div align="center">
 
-A markerless computer-vision system that lets a **TurtleBot3 Burger** running **ROS 2 Humble**
-autonomously work out **which one of five playing cards a human secretly rotated 180°** — using
-only the robot's onboard camera and wheel encoders. No GPS, no map, no markers on the cards.
+# TurtleBot3 Card Orientation Detection
+### The "Magic Trick"
 
-> **Course:** Autonomous Systems · Master of Digital Technologies · Ostfalia University of Applied Sciences
-> **Group 16**
+*A markerless computer-vision routine on a TurtleBot3 Burger — ROS 2 Humble · OpenCV · odometry-only navigation*
 
-🎥 **Demo:** see [`card_trick_demo.mp4`](card_trick_demo.mp4) in this repository.
-📄 **Full technical report:** [`Documentation.pdf`](Documentation.pdf).
+</div>
 
 ---
 
-## How the trick works
+A **TurtleBot3 Burger** running **ROS 2 Humble** autonomously works out **which one of five playing
+cards a human secretly rotated 180°** — using only its onboard camera and wheel encoders. No GPS,
+no map, no SLAM, and no markers on the cards.
 
-The robot performs the whole routine on its own; the only human action is rotating one card.
+📄 Full technical report: [`Documentation.pdf`](Documentation.pdf)
 
-1. **Pass 1 — Memorise.** The robot drives along the line of five cards. At each card it turns
-   90° to face it, photographs it, turns back, and advances to the next card.
-2. **Wait — Human intervention.** The robot stops and waits. The operator rotates **one** card
-   180° and presses **ENTER**.
+---
+
+## 📋 Table of Contents
+
+- [How the Trick Works](#-how-the-trick-works)
+- [Why It's Interesting](#-why-its-interesting)
+- [System Architecture](#-system-architecture)
+- [The Pipeline](#-the-pipeline)
+- [Software Reference](#-software-reference)
+- [Requirements](#-requirements)
+- [Running It](#-running-it)
+- [Configuration & Tuning](#-configuration--tuning)
+- [Testing & Validation](#-testing--validation)
+- [Known Limitations](#-known-limitations)
+- [Future Work](#-future-work)
+- [Author](#-author)
+
+---
+
+## 🎩 How the Trick Works
+
+The robot performs the whole routine on its own; the only human action is rotating one card. Its
+behaviour is a five-phase finite state machine:
+
+1. **Pass 1 — Memorise.** The robot drives along the line of five cards. At each card it turns 90°
+   to face it, photographs it, turns back, and advances to the next card.
+2. **Wait — Human intervention.** The robot stops and waits. The operator rotates **one** card 180°
+   and presses **ENTER**.
 3. **Turn around.** The robot rotates 180° in place and stabilises.
 4. **Pass 2 — Re-check.** It drives back along the line, photographing every card again.
 5. **Decide.** It compares the before/after image of each card and announces which one moved.
@@ -29,64 +52,141 @@ strong contrast. Card spacing and start distance are tunable parameters.
 
 ---
 
-## Why it's interesting
+## 💡 Why It's Interesting
 
-Detecting *what changed* in a scene without GPS, a map, or markers is a core problem in
-autonomous robotics. This project solves a constrained instance of it on cheap embedded hardware:
+Detecting *what changed* in a scene without GPS, a map, or markers is a core problem in autonomous
+robotics. This project solves a constrained instance of it on cheap embedded hardware:
 
 - **End-to-end autonomy** — both passes run with no human input beyond the single secret rotation.
 - **Sub-degree turning** — a two-stage turn controller holds every 90°/180° turn to within ~1°,
   which keeps the perspective warps clean.
 - **Robust card detection** — HSV white masking + a brightness sanity check + a "lowest contour
-  wins" rule reliably finds white cards on a dark floor and ignores walls/reflections.
+  wins" rule reliably finds white cards on a dark floor and ignores walls and reflections.
 - **Perspective correction** — every card is flattened to a head-on view before comparison.
 - **Lighting-invariant matching** — zero-mean Normalized Cross-Correlation (NCC) compares card
-  *structure*, not brightness, so shadows don't fool it.
-- **Graceful failure handling** — garbage/missing detections are excluded, and a sanity rule still
-  recovers the answer when a single card fails to be captured.
+  *structure*, not brightness, so moving shadows don't fool it.
+- **Graceful failure handling** — garbage or missing detections are excluded, and a sanity rule
+  still recovers the answer when a single card fails to be captured.
 - **Build-free** — the whole solution is one Python file you run with `python3`; no `colcon` build.
 
 ---
 
-## Repository contents
+## 🧭 System Architecture
 
-| File | Description |
-|------|-------------|
-| `card_trick.py` | The complete solution — a single ROS 2 node (17 functions) implementing navigation, card detection, and rotation comparison. All tunable parameters are grouped at the top. |
-| `Documentation.pdf` | Full technical documentation: architecture, methodology, testing, limitations, future work. |
-| `card_trick_demo.mp4` | Compressed video of the robot performing the trick. |
+The system is layered: hardware abstraction, ROS 2 middleware, and a single application-layer node.
+The node runs asynchronously — receiving state from the `/odom` and `/camera/image_bgr` topics
+while publishing velocity commands to `/cmd_vel`.
+
+```
+                   ┌────────────────────────────────┐
+                   │         Human Operator         │
+                   │   (rotates one card · ENTER)   │
+                   └────────────────┬───────────────┘
+                                    │ press ENTER
+┌───────────────────────────────────┴────────────────────────────────────┐
+│                     card_trick_robot  (ROS 2 node)                     │
+│                                                                        │
+│  ┌──────────────────┐    ┌──────────────────┐    ┌──────────────────┐  │
+│  │    Navigation    │    │  Card Detection  │    │Rotation Decision │  │
+│  │ odometry + turns │    │HSV · warp · crop │    │  zero-mean NCC   │  │
+│  └──────────────────┘    └──────────────────┘    └──────────────────┘  │
+│           │                       │                       │            │
+└───────────┬───────────────────────┬───────────────────────┬────────────┘
+            │                       │                       │
+        /cmd_vel            /camera/image_bgr             /odom
+            ▼                       ▼                       ▼
+      ┌────────────┐          ┌────────────┐          ┌────────────┐
+      │   Motors   │          │   Camera   │          │  Encoders  │
+      │  (Twist)   │          │  (Image)   │          │ (Odometry) │
+      └────────────┘          └────────────┘          └────────────┘
+                            TurtleBot3 Burger
+```
+
+**ROS 2 interface**
+
+| Topic | Type | Direction | Purpose |
+|---|---|---|---|
+| `/cmd_vel` | `geometry_msgs/Twist` | publish | drive and turn the robot |
+| `/camera/image_bgr` | `sensor_msgs/Image` | subscribe | camera frames (BGR) for detection |
+| `/odom` | `nav_msgs/Odometry` | subscribe | wheel-odometry pose for navigation |
 
 ---
 
-## How it works (pipeline)
+## 🔄 The Pipeline
 
-**Navigation (no SLAM, odometry only)**
-- *Linear motion:* dead-reckoning at 0.08 m/s, stopping when odometry reports the target distance.
-- *Turning:* two-speed yaw control — 0.50 rad/s when far from target, slowing to 0.15 rad/s within
-  15°, stopping within 1°. This avoids the overshoot of a simple on/off controller.
+### Navigation (odometry only, no SLAM)
 
-**Card detection**
-1. Discard the top 50% of each frame (cards are always on the floor, in the lower half).
-2. Convert BGR → HSV and mask white pixels (`V ≥ 160`, `S ≤ 60`).
-3. Morphological close (5×5) to seal gaps, then filter contours by area and aspect ratio.
-4. Pick the **lowest** surviving contour (the floor card is always below walls/reflections), with a
-   mean-brightness check to reject dark false positives.
-5. Compute a homography from the four corners and warp the card to a flat **200×300** image.
-6. Crop the central pip region (where a rotation is most visible) and discard blurry corner numbers.
+- **Linear motion** — dead-reckoning at 0.08 m/s, stopping when odometry reports the target
+  distance travelled.
+- **Turning** — a two-speed yaw controller: 0.50 rad/s when far from the target, slowing to
+  0.15 rad/s within 15°, and stopping within 1°. This avoids the overshoot of a simple on/off
+  controller, and the sub-degree accuracy is what keeps the perspective warps clean.
 
-**Rotation decision**
-- Compare each card's Pass 1 vs Pass 2 centre crop with zero-mean **NCC** (chosen over MSE for its
-  robustness to lighting changes between passes).
-- Unchanged cards score near 1.0; the rotated card has the **lowest** NCC.
-- A second NCC against a synthetically flipped Pass 1 image acts as a sanity check — if both scores
-  fall below 0.3 the detection is treated as corrupt and excluded.
+### Card Detection
+
+1. Discard the top 50% of each frame — cards are always on the floor, in the lower half. This
+   removes walls and background clutter before any processing.
+2. Convert BGR → HSV and mask white pixels (`V ≥ 160`, `S ≤ 60`), reliably separating the white
+   cards from the dark floor.
+3. Morphological close (5×5) to seal gaps, then filter contours by area (500–120,000 px) and
+   aspect ratio (0.25–0.97) to reject reflections and noise.
+4. Pick the **lowest** surviving contour — the floor card is always below walls and ceiling
+   reflections — with a mean-brightness check to reject dark false positives.
+5. Compute a homography from the four corners and warp the card to a flat **200 × 300** image.
+6. Crop the central pip region (15% left/right, 10% top/bottom), discarding the blurry corner
+   numbers and focusing on where a rotation is most visible.
+
+### Rotation Decision
+
+- Compare each card's Pass 1 vs Pass 2 centre crop with zero-mean **NCC**. MSE was considered but
+  rejected — it is sensitive to lighting changes between passes (e.g. shadows cast as the robot
+  moves); NCC compares structure, not brightness.
+- Unchanged cards score near 1.0; the rotated card produces the **lowest** NCC across all five.
+- A second NCC against a synthetically 180°-flipped Pass 1 image acts as a sanity check — if both
+  scores fall below 0.3, the detection is treated as corrupt and excluded.
+- A recovery rule handles the edge case where a single card failed to be captured: if the best
+  NCC is still high (> 0.75) and exactly one card was skipped, the skipped card is reported as the
+  rotated one.
 
 ---
 
-## Requirements
+## 🧩 Software Reference
+
+The entire behaviour is one script, `card_trick.py`, made of seventeen functions.
+
+**Image processing**
+
+| Function | What it does |
+|---|---|
+| `order_corners(pts)` | Sorts four detected corners into a fixed order so every card is flattened the same way |
+| `warp_card(image, corners)` | Perspective-warps the angled card into a flat, head-on rectangle |
+| `crop_center(img)` | Keeps the central pip region and discards the edges, where a rotation shows up |
+| `compute_ncc(img1, img2)` | Measures how alike two card images are, ignoring brightness differences |
+| `detect_and_warp_card(frame, …)` | Finds the white card on the dark floor and returns a clean flattened image |
+| `compare_passes(p1, p2)` | Lines up the before/after images of every card and decides which was turned |
+
+**Robot node — `CardTrickRobot`**
+
+| Method | What it does |
+|---|---|
+| `__init__()` | Starts the node and wires up the camera, odometry and velocity channels |
+| `_image_cb(msg)` | Keeps the most recent camera frame ready to use |
+| `_odom_cb(msg)` | Tracks the robot's position and heading from wheel odometry |
+| `_stop()` | Halts the robot immediately |
+| `_spin(n)` | Briefly processes incoming messages so the robot's state stays current |
+| `_wrap(a)` | Keeps any angle within −180°…+180° so the turning maths never breaks |
+| `move_forward(dist_m)` | Drives a precise distance forward or back using odometry |
+| `turn(deg)` | Turns by an exact angle — fast first, slowing near the target for accuracy |
+| `capture()` | Waits for the camera to settle after moving, then grabs one fresh, blur-free frame |
+| `run()` | Conducts the whole routine: Pass 1, the wait, the turnaround, Pass 2, and the result |
+| `main()` | Boots the system, runs the robot, and shuts down cleanly — even if interrupted |
+
+---
+
+## 🛠 Requirements
 
 | Software | Version |
-|----------|---------|
+|---|---|
 | Ubuntu Linux | 22.04 LTS |
 | ROS 2 | Humble Hawksbill |
 | Python | 3.10+ |
@@ -98,44 +198,42 @@ encoders, and an external Ubuntu host PC running the ROS 2 node. The robot is on
 
 ---
 
-## Running it
+## ▶️ Running It
 
-Make sure the TurtleBot3 is powered and on the local network, then open five terminals.
+Make sure the TurtleBot3 is powered and on the local network, then open five terminals. Each one
+exports the domain ID and sources ROS 2 first.
+
+```bash
+# common to every terminal
+export ROS_DOMAIN_ID=77
+source /opt/ros/humble/setup.bash
+```
 
 **Terminal 1 — Robot bringup**
 ```bash
-export ROS_DOMAIN_ID=77
 export TURTLEBOT3_MODEL=burger
-source /opt/ros/humble/setup.bash
 ros2 launch turtlebot3_bringup robot.launch.py
 ```
 
 **Terminal 2 — Camera**
 ```bash
-export ROS_DOMAIN_ID=77
-source /opt/ros/humble/setup.bash
 ros2 run camera_ros camera_node
 ```
 
-**Terminal 3 — NV21 → BGR converter**
+**Terminal 3 — NV21 → BGR converter** (converts the Pi camera's raw NV21 stream on
+`/camera/image_raw` into the BGR image the detector reads on `/camera/image_bgr`)
 ```bash
-export ROS_DOMAIN_ID=77
-source /opt/ros/humble/setup.bash
 python3 nv21_converter.py
 ```
 
-**Terminal 4 — Live camera feed (optional)**
+**Terminal 4 — Live camera feed** (optional)
 ```bash
-export ROS_DOMAIN_ID=77
-source /opt/ros/humble/setup.bash
 ros2 run web_video_server web_video_server
 # Browser: http://<ROBOT_IP>:8080/stream?topic=/camera/image_bgr&type=mjpeg
 ```
 
 **Terminal 5 — Run the trick**
 ```bash
-export ROS_DOMAIN_ID=77
-source /opt/ros/humble/setup.bash
 python3 card_trick.py
 ```
 
@@ -143,42 +241,68 @@ When the robot stops and prompts you, rotate one card 180° and press **ENTER**.
 pass it prints which card was rotated. Per-card debug images (HSV mask, warped card, centre crop)
 are written to `/tmp/` on the host for inspection.
 
-### Tuning
+---
 
-All parameters live at the top of `card_trick.py`, including:
+## ⚙️ Configuration & Tuning
 
-- `NUM_CARDS`, `CARD_SPACING`, `START_END_DISTANCE` — layout geometry
-- `LINEAR_SPEED`, `ANGULAR_SPEED`, `ANGULAR_SLOW`, `ANGLE_TOLERANCE` — motion control
-- `WHITE_VALUE_MIN`, `WHITE_SATURATION_MAX`, contour area/aspect bounds — detection thresholds
-- `BAD_DETECTION_THRESHOLD` — NCC cutoff for rejecting corrupt detections
+All parameters live at the top of `card_trick.py`:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `NUM_CARDS` | `5` | number of cards in the line |
+| `CARD_SPACING` | `0.30` m | distance between adjacent cards |
+| `START_END_DISTANCE` | `0.30` m | distance before card 1 and after card 5 |
+| `LINEAR_SPEED` | `0.08` m/s | forward driving speed |
+| `ANGULAR_SPEED` / `ANGULAR_SLOW` | `0.5` / `0.15` rad/s | fast turn speed and slow-approach speed |
+| `SLOWDOWN_ANGLE` | `15°` | switch to slow turning within this of the target |
+| `ANGLE_TOLERANCE` | `1°` | stop turning within this of the target |
+| `SETTLE_TIME` | `3.0` s | pause after each move to avoid motion blur |
+| `ROI_TOP_FRACTION` | `0.50` | fraction of the frame discarded from the top |
+| `WHITE_VALUE_MIN` / `WHITE_SATURATION_MAX` | `160` / `60` | HSV white-mask thresholds |
+| `CARD_AREA_MIN` / `CARD_AREA_MAX` | `500` / `120000` | contour area bounds (px) |
+| `CARD_ASPECT_MIN` / `CARD_ASPECT_MAX` | `0.25` / `0.97` | contour aspect-ratio bounds |
+| `CARD_MEAN_BRIGHTNESS_MIN` | `140` | reject detected regions darker than this |
+| `WARP_WIDTH` / `WARP_HEIGHT` | `200` / `300` | flattened card size (px) |
+| `BAD_DETECTION_THRESHOLD` | `0.3` | NCC cutoff below which a detection is treated as corrupt |
 
 ---
 
-## Known limitations
+## 🧪 Testing & Validation
+
+| Test Scenario | Expected Outcome | Result |
+|---|---|---|
+| Nominal operation (standard lighting, asymmetric cards) | Accurate identification of the rotated card | ✅ Pass — lowest NCC correctly matched the manipulated card |
+| Lighting variance (uneven lighting / shadows) | NCC ignores brightness gradients and evaluates structure | ✅ Pass — zero-mean NCC rejected shadow interference |
+| Positional drift (robot stops slightly misaligned) | Permissive contour logic finds the card; warp flattens it | ✅ Pass — centroid extraction stayed stable under moderate drift |
+| Rotationally symmetric card (e.g. 10 of Diamonds) | No detectable structural difference after rotation | ⚠️ Known limit (correctly predicted) — symmetry yields a near-identical structure; a property of the cards, not the pipeline |
+
+---
+
+## 🧱 Known Limitations
 
 - **Odometry drift.** Open-loop encoder error accumulates across the five-card run; by Card 5 the
-  robot can be a few centimetres off.
+  robot can be a few centimetres off, which in severe cases pushes a card out of the detection region.
 - **Symmetric cards.** A rotationally symmetric card (e.g. the 10 of Diamonds) looks identical
   after a 180° turn — no image method can detect a rotation that produces no visible change.
 - **Fixed layout.** The robot expects exactly five cards at fixed spacing.
 - **Glare.** Severe reflections or other bright white objects can occasionally cause a false match.
 - **Fixed settle delay.** A 3 s pause after each move avoids motion blur but slows the run.
 
-## Future work
+---
 
-- Closed-loop visual servoing (PID on the card centroid) to cancel odometry drift.
-- ORB/SIFT feature matching for greater perspective/scale resilience.
-- IMU + wheel-odometry fusion via an EKF for better turning precision.
-- Optional ArUco ground-truth markers for automated quantitative testing.
-- Revisiting the prototyped YOLOv8 (ONNX) detector with a properly annotated dataset.
+## 🚀 Future Work
+
+- Closed-loop visual servoing (PID on the card centroid) to cancel odometry drift before capture.
+- ORB/SIFT feature matching for greater resilience to perspective and scale changes.
+- IMU + wheel-odometry fusion via an Extended Kalman Filter for better turning precision.
+- Optional ArUco ground-truth markers purely for automated quantitative testing.
+- Revisiting a learned (YOLOv8/ONNX) detector with a properly annotated dataset to complement the
+  classical pipeline.
 
 ---
 
-## Authors — Group 16
+## 👤 Author
 
-- Hamzah Tareq Abdulkhaleq Al Aghbari
-- Mohammed Aldabagh *(code maintainer)*
-- Mohammed Arbaaz Khan
-- Rohan Singh
+**Mohammed Aldabagh**
 
-*Ostfalia University of Applied Sciences — Master of Digital Technologies, Autonomous Systems.*
+Ostfalia University of Applied Sciences — Master of Digital Technologies, Autonomous Systems.
