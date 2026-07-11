@@ -1,6 +1,6 @@
 <div align="center">
 
-# TurtleBot3 Card Orientation Detection
+# Mobile Robot Vision Detection
 ### The "Magic Trick"
 
 *A markerless computer-vision routine on a TurtleBot3 Burger — ROS 2 Humble · OpenCV · odometry-only navigation*
