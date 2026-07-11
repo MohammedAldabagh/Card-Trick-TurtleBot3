@@ -1,6 +1,6 @@
 <div align="center">
 
-# Mobile Robot Vision Detection
+# Vision Based Object Orientation Detection for Mobile Robots
 ### The "Magic Trick"
 
 *A markerless computer-vision routine on a TurtleBot3 Burger — ROS 2 Humble · OpenCV · odometry-only navigation*
