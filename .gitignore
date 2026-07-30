@@ -24,3 +24,6 @@ venv/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Formal course report — kept locally, not published
+Documentation.pdf

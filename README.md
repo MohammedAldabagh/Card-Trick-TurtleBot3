@@ -13,8 +13,6 @@ A **TurtleBot3 Burger** running **ROS 2 Humble** autonomously works out **which 
 cards a human secretly rotated 180°** — using only its onboard camera and wheel encoders. No GPS,
 no map, no SLAM, and no markers on the cards.
 
-📄 Full technical report: [`Documentation.pdf`](Documentation.pdf)
-
 ### 🎬 Demo
 
 https://github.com/user-attachments/assets/e034288f-440a-49fb-b5c0-af9ba5ba68d0
