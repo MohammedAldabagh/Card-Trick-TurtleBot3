@@ -15,6 +15,13 @@ no map, no SLAM, and no markers on the cards.
 
 📄 Full technical report: [`Documentation.pdf`](Documentation.pdf)
 
+### 🎬 Demo
+
+https://github.com/user-attachments/assets/e034288f-440a-49fb-b5c0-af9ba5ba68d0
+
+*The full two-pass routine: the robot photographs all five cards, waits for the secret rotation,
+turns around, re-photographs them, and announces which card moved.*
+
 ---
 
 ## 📋 Table of Contents
@@ -23,6 +30,7 @@ no map, no SLAM, and no markers on the cards.
 - [Why It's Interesting](#-why-its-interesting)
 - [System Architecture](#-system-architecture)
 - [The Pipeline](#-the-pipeline)
+- [The Pipeline in Action](#-the-pipeline-in-action)
 - [Software Reference](#-software-reference)
 - [Requirements](#-requirements)
 - [Running It](#-running-it)
@@ -150,9 +158,65 @@ while publishing velocity commands to `/cmd_vel`.
 
 ---
 
+## 🔬 The Pipeline in Action
+
+These are the actual debug images saved by the robot during a real run — every stage of the
+pipeline for **Card 5** — an Ace of Spades — which was the card rotated 180°. They show exactly
+why the system flagged this card and not the other four.
+
+### Step 1 — HSV Detection
+
+The binary masks produced by the HSV filter. White pixels passed the filter (`V ≥ 160`, `S ≤ 60`);
+everything black was rejected. The card stands out clearly as a bright region in the lower half.
+
+| Pass 1 mask | Pass 2 mask |
+|:---:|:---:|
+| ![HSV mask, pass 1](images/step1_mask_pass1.png) | ![HSV mask, pass 2](images/step1_mask_pass2.png) |
+
+Both masks cleanly isolate the card. The small white fragment on the right edge of the Pass 1 mask
+is a reflection — the contour filters reject it because it is too small and its aspect ratio does
+not match a card.
+
+### Step 2 — Perspective-Corrected Cards
+
+The four detected corners are used to compute a homography that flattens the card into a standard
+**200 × 300** rectangle. The difference is immediately visible.
+
+| Pass 1 — upside down | Pass 2 — right way up |
+|:---:|:---:|
+| ![Warped card, pass 1](images/step2_warped_pass1.png) | ![Warped card, pass 2](images/step2_warped_pass2.png) |
+
+The Ace of Spades symbol points downward in Pass 1 and upward in Pass 2. Both images come out the
+same physical size regardless of how far away the robot was when it took each photo.
+
+### Step 3 — Centre Crops
+
+The outer 15% left/right and 10% top/bottom is cropped away, removing the blurry corner numbers.
+What remains is the central pip area — the part that changes most visibly under a 180° rotation.
+These **140 × 240** crops are what the NCC comparison actually receives.
+
+| Centre crop — Pass 1 | Centre crop — Pass 2 |
+|:---:|:---:|
+| ![Centre crop, pass 1](images/step3_crop_pass1.png) | ![Centre crop, pass 2](images/step3_crop_pass2.png) |
+
+### Step 4 — The NCC Score
+
+NCC subtracts the mean brightness of each crop, multiplies them pixel by pixel, and sums the
+result. For the four untouched cards the pip layout is essentially identical in both passes, so
+the pixels align and the score comes out close to **+1.0**.
+
+For the rotated card, the spade points down in one crop and up in the other. After zero-meaning,
+the dark spade region in one image coincides with the bright background in the other — these
+opposing patterns multiply to negative numbers, pulling the sum well below the scores of the
+untouched cards. It therefore has the **lowest NCC score across all five pairs**, and the system
+correctly identifies it as the rotated one.
+
+---
+
 ## 🧩 Software Reference
 
-The entire behaviour is one script, `card_trick.py`, made of seventeen functions.
+The solution is two scripts: `card_trick.py` (seventeen functions — all detection and navigation
+logic) and `nv21_converter.py` (three functions — camera format conversion).
 
 **Image processing**
 
@@ -180,6 +244,14 @@ The entire behaviour is one script, `card_trick.py`, made of seventeen functions
 | `capture()` | Waits for the camera to settle after moving, then grabs one fresh, blur-free frame |
 | `run()` | Conducts the whole routine: Pass 1, the wait, the turnaround, Pass 2, and the result |
 | `main()` | Boots the system, runs the robot, and shuts down cleanly — even if interrupted |
+
+**Camera format converter — `nv21_converter.py`**
+
+| Function | What it does |
+|---|---|
+| `__init__()` | Starts the converter node, publishes on `/camera/image_bgr`, subscribes to `/camera/image_raw` |
+| `_cb(msg)` | Reshapes each raw NV21 frame, converts it to BGR with OpenCV, and republishes it |
+| `main()` | Initialises ROS 2, starts the converter node, and keeps it running until Ctrl+C |
 
 ---
 
@@ -268,6 +340,10 @@ All parameters live at the top of `card_trick.py`:
 ---
 
 ## 🧪 Testing & Validation
+
+The full two-pass sequence was run **five times in total, each time with a different card rotated.
+In every run the system correctly identified the rotated card.** Beyond that, the pipeline was
+tested against the following scenarios to characterise its boundaries:
 
 | Test Scenario | Expected Outcome | Result |
 |---|---|---|

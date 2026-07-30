@@ -1,11 +1,16 @@
-# Original uncompressed demo recording (524 MB) — too large for GitHub.
-# The compressed card_trick_demo.mp4 is committed instead.
+# Original uncompressed demo recording — too large for GitHub.
+# The compressed demo.mp4 (10 MB) is committed instead.
 Demo.mp4
 
-# Runtime debug images written by card_trick.py (saved to /tmp on the robot host)
+# Runtime debug images written by card_trick.py (saved to /tmp on the robot host).
+# The curated pipeline examples live in images/ and are committed.
 mask_pass*.png
 card_pass*.png
 center_pass*.png
+magic_cards_images/
+
+# TurtleBot3 / DynamixelSDK vendor packages — install via apt or rosdep, not vendored here
+turtlebot3_ws/
 
 # Python
 __pycache__/
