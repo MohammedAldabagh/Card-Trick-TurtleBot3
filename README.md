@@ -167,9 +167,16 @@ why the system flagged this card and not the other four.
 The binary masks produced by the HSV filter. White pixels passed the filter (`V ≥ 160`, `S ≤ 60`);
 everything black was rejected. The card stands out clearly as a bright region in the lower half.
 
-| Pass 1 mask | Pass 2 mask |
-|:---:|:---:|
-| ![HSV mask, pass 1](images/step1_mask_pass1.png) | ![HSV mask, pass 2](images/step1_mask_pass2.png) |
+<table>
+<tr>
+  <th align="center" width="50%">Pass 1 mask</th>
+  <th align="center" width="50%">Pass 2 mask</th>
+</tr>
+<tr>
+  <td align="center"><img src="images/step1_mask_pass1.png" width="400" alt="HSV mask, pass 1"></td>
+  <td align="center"><img src="images/step1_mask_pass2.png" width="400" alt="HSV mask, pass 2"></td>
+</tr>
+</table>
 
 Both masks cleanly isolate the card. The small white fragment on the right edge of the Pass 1 mask
 is a reflection — the contour filters reject it because it is too small and its aspect ratio does
@@ -180,9 +187,16 @@ not match a card.
 The four detected corners are used to compute a homography that flattens the card into a standard
 **200 × 300** rectangle. The difference is immediately visible.
 
-| Pass 1 — upside down | Pass 2 — right way up |
-|:---:|:---:|
-| ![Warped card, pass 1](images/step2_warped_pass1.png) | ![Warped card, pass 2](images/step2_warped_pass2.png) |
+<table>
+<tr>
+  <th align="center" width="50%">Pass 1 — upside down</th>
+  <th align="center" width="50%">Pass 2 — right way up</th>
+</tr>
+<tr>
+  <td align="center"><img src="images/step2_warped_pass1.png" width="220" alt="Warped card, pass 1"></td>
+  <td align="center"><img src="images/step2_warped_pass2.png" width="220" alt="Warped card, pass 2"></td>
+</tr>
+</table>
 
 The Ace of Spades symbol points downward in Pass 1 and upward in Pass 2. Both images come out the
 same physical size regardless of how far away the robot was when it took each photo.
@@ -193,9 +207,16 @@ The outer 15% left/right and 10% top/bottom is cropped away, removing the blurry
 What remains is the central pip area — the part that changes most visibly under a 180° rotation.
 These **140 × 240** crops are what the NCC comparison actually receives.
 
-| Centre crop — Pass 1 | Centre crop — Pass 2 |
-|:---:|:---:|
-| ![Centre crop, pass 1](images/step3_crop_pass1.png) | ![Centre crop, pass 2](images/step3_crop_pass2.png) |
+<table>
+<tr>
+  <th align="center" width="50%">Centre crop — Pass 1</th>
+  <th align="center" width="50%">Centre crop — Pass 2</th>
+</tr>
+<tr>
+  <td align="center"><img src="images/step3_crop_pass1.png" width="190" alt="Centre crop, pass 1"></td>
+  <td align="center"><img src="images/step3_crop_pass2.png" width="190" alt="Centre crop, pass 2"></td>
+</tr>
+</table>
 
 ### Step 4 — The NCC Score
 
