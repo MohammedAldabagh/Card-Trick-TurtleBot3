@@ -268,6 +268,30 @@ logic) and `nv21_converter.py` (three functions — camera format conversion).
 **Hardware:** TurtleBot3 Burger, Raspberry Pi camera (forward-facing), Dynamixel motors with
 encoders, and an external Ubuntu host PC running the ROS 2 node. The robot is on `ROS_DOMAIN_ID=77`.
 
+### Dependencies
+
+The two scripts in this repository need no build step, but they do rely on the standard TurtleBot3
+stack being present. Install it from apt:
+
+```bash
+sudo apt install ros-humble-turtlebot3 ros-humble-turtlebot3-msgs ros-humble-dynamixel-sdk \
+                 ros-humble-cv-bridge ros-humble-camera-ros ros-humble-web-video-server
+```
+
+Or, to build the TurtleBot3 packages from source instead:
+
+```bash
+mkdir -p ~/turtlebot3_ws/src && cd ~/turtlebot3_ws/src
+git clone -b humble https://github.com/ROBOTIS-GIT/turtlebot3.git
+git clone -b humble https://github.com/ROBOTIS-GIT/turtlebot3_msgs.git
+git clone -b humble https://github.com/ROBOTIS-GIT/DynamixelSDK.git
+cd ~/turtlebot3_ws && colcon build --symlink-install
+source install/setup.bash
+```
+
+> These are unmodified upstream packages, so they are intentionally not vendored into this
+> repository — install them once and they serve every TurtleBot3 project on the machine.
+
 ---
 
 ## ▶️ Running It
